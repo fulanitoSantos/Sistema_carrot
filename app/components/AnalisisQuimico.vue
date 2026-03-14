@@ -104,6 +104,30 @@ const macronutrientesCalculados = computed(() => {
     return { ...m, kcal, gramos };
   });
 });
+const actualizarRequerimientosDerivados = () => {
+  if (!requerimientoEnergeticoTotal.value) return;
+
+  // kcal total
+  requerimientos.value.energia_kcal = requerimientoEnergeticoTotal.value;
+
+  // gramos totales de macros
+  const prot = macronutrientesCalculados.value.find(
+    (m) => m.nombre === "Proteína",
+  );
+  const lip = macronutrientesCalculados.value.find(
+    (m) => m.nombre === "Lípido",
+  );
+  const ch = macronutrientesCalculados.value.find(
+    (m) => m.nombre === "H. de carbono",
+  );
+
+  requerimientos.value.proteinas_g = prot?.gramos || 0;
+  requerimientos.value.grasas_g = lip?.gramos || 0;
+  requerimientos.value.carbohidratos_g = ch?.gramos || 0;
+
+  requerimientos.value.gramos =
+    (prot?.gramos || 0) + (lip?.gramos || 0) + (ch?.gramos || 0);
+};
 
 const totalGramos = computed(() =>
   macronutrientesCalculados.value.reduce(
@@ -116,6 +140,7 @@ const totalGramos = computed(() =>
 // CARGA INICIAL
 // ============================
 const cargado = ref(false);
+const cargadoResumen = ref(false);
 const cargarAlimentosEtapas = async () => {
   for (const etapa of etapas.value) {
     try {
@@ -188,6 +213,15 @@ onMounted(async () => {
     }));
     // 3️⃣ alimentos por etapa
     await cargarAlimentosEtapas();
+    const data = await api(
+      `/analisis/${props.analisisId}/resumen-requerimientos`,
+    );
+
+    if (data) {
+      Object.assign(requerimientos.value, data);
+    }
+
+    cargadoResumen.value = true;
   } catch (e) {
     // ============================
     // ANÁLISIS NUEVO / ERROR
@@ -309,7 +343,9 @@ const agregarAlimento = async (etapa: Etapa) => {
     gramos: etapa.gramosInput || 100,
     base: etapa.alimentoSeleccionado.valores,
   };
-
+  function normalizarGramos(a: Alimento) {
+    a.gramos = Number(a.gramos) || 0;
+  }
   // 1️⃣ UI inmediata
   etapa.alimentos.push(nuevo);
 
@@ -355,9 +391,12 @@ const eliminarAlimento = async (etapa: Etapa, idx: number) => {
 
 const calcular = (a: Alimento, campo: string) => {
   if (!a.base || typeof a.base !== "object") return 0;
-  return (a.base[campo] || 0) * (a.gramos / 100);
-};
 
+  const gramos = Number(a.gramos) || 0;
+  const valor = Number(a.base[campo]) || 0;
+
+  return valor * (gramos / 100);
+};
 const subtotalEtapa = (etapa: Etapa) => {
   return etapa.alimentos.reduce(
     (acc, a) => {
@@ -410,6 +449,9 @@ const subtotalEtapa = (etapa: Etapa) => {
     },
   );
 };
+/* =====================================================
+   total dia
+===================================================== */
 const totalDia = computed(() => {
   return etapas.value.reduce(
     (acc, etapa) => {
@@ -464,110 +506,57 @@ const totalDia = computed(() => {
     },
   );
 });
-const requerimientos = ref({
-  gramos: 0,
-  energia_kcal: 0,
-  proteinas_g: 0,
-  grasas_g: 0,
-  carbohidratos_g: 0,
-  fibra_mg: 0,
-  calcio_mg: 0,
-  fosforo_mg: 0,
-  hierro_mg: 0,
-  sodio_mg: 0,
-  potasio_mg: 0,
-  zinc_mg: 0,
-  vitamina_a_mcg: 0,
-  vitamina_b1_mg: 0,
-  vitamina_b2_mg: 0,
-  niacina_mg: 0,
-  vitamina_c_mg: 0,
-});
-const requerimientosDerivados = computed(() => {
-  if (!requerimientoEnergeticoTotal.value) {
-    return {
-      energia_kcal: 0,
-      proteinas_g: 0,
-      grasas_g: 0,
-      carbohidratos_g: 0,
-      gramos: 0,
-    };
-  }
+/* =====================================================
+   resumen diario
+===================================================== */
+/* =====================================================
+   ESTRUCTURA NUTRIENTES RESUMEN
+===================================================== */
+const nutrientesResumen = [
+  { key: "gramos", label: "g" },
+  { key: "energia_kcal", label: "Kcal" },
+  { key: "humedad_pct", label: "Hum %" },
+  { key: "proteinas_g", label: "Prot" },
+  { key: "grasas_g", label: "Grasa" },
+  { key: "carbohidratos_g", label: "CH" },
+  { key: "fibra_mg", label: "Fibra" },
+  { key: "ceniza_g", label: "Ceniza" },
+  { key: "calcio_mg", label: "Ca" },
+  { key: "fosforo_mg", label: "P" },
+  { key: "hierro_mg", label: "Fe" },
+  { key: "sodio_mg", label: "Na" },
+  { key: "potasio_mg", label: "K" },
+  { key: "zinc_mg", label: "Zn" },
+  { key: "vitamina_a_mcg", label: "Vit A" },
+  { key: "vitamina_b1_mg", label: "B1" },
+  { key: "vitamina_b2_mg", label: "B2" },
+  { key: "niacina_mg", label: "Niac" },
+  { key: "vitamina_c_mg", label: "Vit C" },
+];
 
-  const prot = macronutrientes.value.find((m) => m.nombre === "Proteína");
-  const lip = macronutrientes.value.find((m) => m.nombre === "Lípido");
-  const ch = macronutrientes.value.find((m) => m.nombre === "H. de carbono");
+/* =====================================================
+   REQUERIMIENTOS
+===================================================== */
 
-  const energia = requerimientoEnergeticoTotal.value;
+const requerimientos = ref<Record<string, number>>(
+  Object.fromEntries(nutrientesResumen.map((n) => [n.key, 0])),
+);
 
-  const proteinas = prot
-    ? (energia * prot.porcentaje) / 100 / prot.kcalPorGramo
-    : 0;
-
-  const grasas = lip ? (energia * lip.porcentaje) / 100 / lip.kcalPorGramo : 0;
-
-  const carbohidratos = ch
-    ? (energia * ch.porcentaje) / 100 / ch.kcalPorGramo
-    : 0;
-
-  return {
-    energia_kcal: energia,
-    proteinas_g: proteinas,
-    grasas_g: grasas,
-    carbohidratos_g: carbohidratos,
-    gramos: proteinas + grasas + carbohidratos,
-  };
-});
-const getRequerimientoCampo = (campo: string): number => {
-  const valor = camposDerivados.includes(campo)
-    ? requerimientosDerivados.value[campo]
-    : requerimientos.value[campo];
-
-  if (!valor) return 0;
-
-  // 🔧 NORMALIZACIÓN MÍNIMA
-  if (campo === "fibra_mg") return valor * 1000; // g → mg
-  if (campo === "grasas_g") return valor; // ya en g
-  if (campo === "proteinas_g") return valor; // ya en g
-  if (campo === "carbohidratos_g") return valor; // ya en g
-
-  return valor;
-};
-
-const camposResumen = computed(() => [
-  ...new Set([...Object.keys(requerimientos.value), ...camposDerivados]),
-]);
+/* =====================================================
+   ADECUACIÓN
+===================================================== */
 
 const adecuacion = computed(() => {
-  const t = totalDia.value;
+  const resultado: Record<string, number> = {};
 
-  const getReq = (campo: string) =>
-    camposDerivados.includes(campo)
-      ? (requerimientosDerivados.value[campo] ?? 0)
-      : (requerimientos.value[campo] ?? 0);
+  nutrientesResumen.forEach((n) => {
+    const total = totalDia.value[n.key] ?? 0;
+    const req = requerimientos.value[n.key] ?? 0;
 
-  const calc = (total: number, req: number) =>
-    req > 0 ? (total / req) * 100 : 0;
+    resultado[n.key] = req > 0 ? (total / req) * 100 : 0;
+  });
 
-  return {
-    gramos: calc(t.gramos, getReq("gramos")),
-    energia_kcal: calc(t.energia_kcal, getReq("energia_kcal")),
-    proteinas_g: calc(t.proteinas_g, getReq("proteinas_g")),
-    grasas_g: calc(t.grasas_g, getReq("grasas_g")),
-    carbohidratos_g: calc(t.carbohidratos_g, getReq("carbohidratos_g")),
-    fibra_mg: calc(t.fibra_mg, getReq("fibra_mg")),
-    calcio_mg: calc(t.calcio_mg, getReq("calcio_mg")),
-    fosforo_mg: calc(t.fosforo_mg, getReq("fosforo_mg")),
-    hierro_mg: calc(t.hierro_mg, getReq("hierro_mg")),
-    sodio_mg: calc(t.sodio_mg, getReq("sodio_mg")),
-    potasio_mg: calc(t.potasio_mg, getReq("potasio_mg")),
-    zinc_mg: calc(t.zinc_mg, getReq("zinc_mg")),
-    vitamina_a_mcg: calc(t.vitamina_a_mcg, getReq("vitamina_a_mcg")),
-    vitamina_b1_mg: calc(t.vitamina_b1_mg, getReq("vitamina_b1_mg")),
-    vitamina_b2_mg: calc(t.vitamina_b2_mg, getReq("vitamina_b2_mg")),
-    niacina_mg: calc(t.niacina_mg, getReq("niacina_mg")),
-    vitamina_c_mg: calc(t.vitamina_c_mg, getReq("vitamina_c_mg")),
-  };
+  return resultado;
 });
 
 const gradoAdecuacion = computed(() => {
@@ -693,6 +682,31 @@ watch(
             porcentaje: m.porcentaje,
           })),
         },
+      });
+    }, 800);
+  },
+  { deep: true },
+);
+watch(
+  [requerimientoEnergeticoTotal, macronutrientesCalculados],
+  () => {
+    actualizarRequerimientosDerivados();
+  },
+  { immediate: true },
+);
+let saveResumenTimeout: any = null;
+
+watch(
+  requerimientos,
+  (nuevo) => {
+    if (!cargadoResumen.value) return;
+
+    if (saveResumenTimeout) clearTimeout(saveResumenTimeout);
+
+    saveResumenTimeout = setTimeout(async () => {
+      await api(`/analisis/${props.analisisId}/resumen-requerimientos`, {
+        method: "PUT",
+        body: nuevo,
       });
     }, 800);
   },
@@ -1057,9 +1071,10 @@ watch(
                 <td>
                   <input
                     type="number"
-                    v-model.number="a.gramos"
+                    v-model="a.gramos"
                     class="input w-20 text-right"
                     @input="autosaveGramos(a)"
+                    @blur="normalizarGramos(a)"
                   />
                 </td>
                 <td class="text-right font-mono">
@@ -1215,113 +1230,15 @@ watch(
             <tr>
               <th class="text-center w-32">Concepto</th>
 
-              <th class="text-center">g</th>
-
-              <th class="text-center">
-                <UTooltip text="Energía (kcal)">
-                  <span class="cursor-help">Kcal</span>
-                </UTooltip>
-              </th>
-
-              <th class="text-center">
-                <UTooltip text="Humedad (%)">
-                  <span class="cursor-help">Hum %</span>
-                </UTooltip>
-              </th>
-
-              <th class="text-center">
-                <UTooltip text="Proteínas (g)">
-                  <span class="cursor-help">Prot</span>
-                </UTooltip>
-              </th>
-
-              <th class="text-center">
-                <UTooltip text="Grasas (g)">
-                  <span class="cursor-help">Grasa</span>
-                </UTooltip>
-              </th>
-
-              <th class="text-center">
-                <UTooltip text="Carbohidratos (g)">
-                  <span class="cursor-help">CH</span>
-                </UTooltip>
-              </th>
-
-              <th class="text-center">
-                <UTooltip text="Fibra (mg)">
-                  <span class="cursor-help">Fibra</span>
-                </UTooltip>
-              </th>
-
-              <th class="text-center">
-                <UTooltip text="Ceniza (g)">
-                  <span class="cursor-help">Ceniza</span>
-                </UTooltip>
-              </th>
-
-              <th class="text-center">
-                <UTooltip text="Calcio (mg)">
-                  <span class="cursor-help">Ca</span>
-                </UTooltip>
-              </th>
-
-              <th class="text-center">
-                <UTooltip text="Fósforo (mg)">
-                  <span class="cursor-help">P</span>
-                </UTooltip>
-              </th>
-
-              <th class="text-center">
-                <UTooltip text="Hierro (mg)">
-                  <span class="cursor-help">Fe</span>
-                </UTooltip>
-              </th>
-
-              <th class="text-center">
-                <UTooltip text="Sodio (mg)">
-                  <span class="cursor-help">Na</span>
-                </UTooltip>
-              </th>
-
-              <th class="text-center">
-                <UTooltip text="Potasio (mg)">
-                  <span class="cursor-help">K</span>
-                </UTooltip>
-              </th>
-
-              <th class="text-center">
-                <UTooltip text="Zinc (mg)">
-                  <span class="cursor-help">Zn</span>
-                </UTooltip>
-              </th>
-
-              <th class="text-center">
-                <UTooltip text="Vitamina A (mcg)">
-                  <span class="cursor-help">Vit A</span>
-                </UTooltip>
-              </th>
-
-              <th class="text-center">
-                <UTooltip text="Vitamina B1 (mg)">
-                  <span class="cursor-help">B1</span>
-                </UTooltip>
-              </th>
-
-              <th class="text-center">
-                <UTooltip text="Vitamina B2 (mg)">
-                  <span class="cursor-help">B2</span>
-                </UTooltip>
-              </th>
-
-              <th class="text-center">
-                <UTooltip text="Niacina (mg)">
-                  <span class="cursor-help">Niac</span>
-                </UTooltip>
-              </th>
-
-              <th class="text-center">
-                <UTooltip text="Vitamina C (mg)">
-                  <span class="cursor-help">Vit C</span>
+              <th
+                v-for="n in nutrientesResumen"
+                :key="n.key"
+                class="text-center"
+              >
+                <UTooltip :text="n.label">
+                  <span class="cursor-help">
+                    {{ n.label }}
+                  </span>
                 </UTooltip>
               </th>
             </tr>
@@ -1332,84 +1249,24 @@ watch(
             <tr class="bg-green-100 dark:bg-green-900/30 font-semibold">
               <td class="text-right pr-2">Total gral</td>
 
-              <td class="text-right font-mono">
-                {{ totalDia.gramos.toFixed(2) }}
-              </td>
-              <td class="text-right font-mono">
-                {{ totalDia.energia_kcal.toFixed(2) }}
-              </td>
-              <td class="text-right font-mono">
-                {{ totalDia.humedad_pct.toFixed(2) }}
-              </td>
-              <td class="text-right font-mono">
-                {{ totalDia.proteinas_g.toFixed(2) }}
-              </td>
-              <td class="text-right font-mono">
-                {{ totalDia.grasas_g.toFixed(2) }}
-              </td>
-              <td class="text-right font-mono">
-                {{ totalDia.carbohidratos_g.toFixed(2) }}
-              </td>
-              <td class="text-right font-mono">
-                {{ totalDia.fibra_mg.toFixed(2) }}
-              </td>
-              <td class="text-right font-mono">
-                {{ totalDia.ceniza_g.toFixed(2) }}
-              </td>
-              <td class="text-right font-mono">
-                {{ totalDia.calcio_mg.toFixed(2) }}
-              </td>
-              <td class="text-right font-mono">
-                {{ totalDia.fosforo_mg.toFixed(2) }}
-              </td>
-              <td class="text-right font-mono">
-                {{ totalDia.hierro_mg.toFixed(2) }}
-              </td>
-              <td class="text-right font-mono">
-                {{ totalDia.sodio_mg.toFixed(2) }}
-              </td>
-              <td class="text-right font-mono">
-                {{ totalDia.potasio_mg.toFixed(2) }}
-              </td>
-              <td class="text-right font-mono">
-                {{ totalDia.zinc_mg.toFixed(2) }}
-              </td>
-              <td class="text-right font-mono">
-                {{ totalDia.vitamina_a_mcg.toFixed(2) }}
-              </td>
-              <td class="text-right font-mono">
-                {{ totalDia.vitamina_b1_mg.toFixed(2) }}
-              </td>
-              <td class="text-right font-mono">
-                {{ totalDia.vitamina_b2_mg.toFixed(2) }}
-              </td>
-              <td class="text-right font-mono">
-                {{ totalDia.niacina_mg.toFixed(2) }}
-              </td>
-              <td class="text-right font-mono">
-                {{ totalDia.vitamina_c_mg.toFixed(2) }}
+              <td
+                v-for="n in nutrientesResumen"
+                :key="n.key"
+                class="text-right font-mono"
+              >
+                {{ (totalDia[n.key] ?? 0).toFixed(2) }}
               </td>
             </tr>
 
             <!-- REQUERIMIENTO -->
             <tr class="bg-green-100 dark:bg-green-900/30 font-semibold">
-              <td class="text-right pr-2">Req.</td>
+              <td class="text-right pr-2 font-semibold">Req.</td>
 
-              <td
-                v-for="campo in camposResumen"
-                :key="campo"
-                class="text-right font-mono"
-              >
-                <!-- 🔒 CAMPOS DERIVADOS (NO EDITABLES) -->
-                <span v-if="camposDerivados.includes(campo)">
-                  {{ requerimientosDerivados[campo]?.toFixed(0) ?? 0 }}
-                </span>
-
-                <!-- ✏️ CAMPOS MANUALES -->
+              <td v-for="n in nutrientesResumen" :key="n.key">
                 <input
-                  v-else
-                  v-model.number="requerimientos[campo]"
+                  v-model.number="requerimientos[n.key]"
                   class="input w-20 text-right"
+                  :disabled="camposDerivados.includes(n.key)"
                 />
               </td>
             </tr>
@@ -1419,17 +1276,14 @@ watch(
               <td class="text-right pr-2">% adec</td>
 
               <td
-                v-for="campo in camposResumen"
-                :key="campo"
+                v-for="n in nutrientesResumen"
+                :key="n.key"
                 class="text-right font-mono px-2 py-1"
                 :class="
-                  claseAdecuacionCampo(
-                    adecuacion[campo],
-                    getRequerimientoCampo(campo),
-                  )
+                  claseAdecuacionCampo(adecuacion[n.key], requerimientos[n.key])
                 "
               >
-                {{ formatPercent(adecuacion[campo]) }}%
+                {{ formatPercent(adecuacion[n.key]) }}%
               </td>
             </tr>
           </tbody>
@@ -1449,6 +1303,7 @@ watch(
         Adecuado: 90–110 % del requerimiento energético total
       </p>
     </section>
+
     <section class="mt-10 flex justify-end">
       <button
         @click="exportarExcel"
