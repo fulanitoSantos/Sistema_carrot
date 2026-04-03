@@ -331,7 +331,9 @@ const agregarAlimentoPorEnter = (etapa: Etapa) => {
     agregarAlimento(etapa);
   }
 };
-
+function normalizarGramos(a: Alimento) {
+  a.gramos = Number(a.gramos) || 0;
+}
 const agregarAlimento = async (etapa: Etapa) => {
   if (!etapa.alimentoSeleccionado) return;
 
@@ -343,9 +345,6 @@ const agregarAlimento = async (etapa: Etapa) => {
     gramos: etapa.gramosInput || 100,
     base: etapa.alimentoSeleccionado.valores,
   };
-  function normalizarGramos(a: Alimento) {
-    a.gramos = Number(a.gramos) || 0;
-  }
   // 1️⃣ UI inmediata
   etapa.alimentos.push(nuevo);
 
@@ -381,7 +380,7 @@ const eliminarAlimento = async (etapa: Etapa, idx: number) => {
   if (!alimento.id) return;
 
   try {
-    await api(`/analisis/etapas/alimentos/${alimento.id}`, {
+    await api(`/analisis/etapa-alimentos/${alimento.id}`, {
       method: "DELETE",
     });
   } catch (e) {
@@ -400,7 +399,7 @@ const calcular = (a: Alimento, campo: string) => {
 const subtotalEtapa = (etapa: Etapa) => {
   return etapa.alimentos.reduce(
     (acc, a) => {
-      acc.gramos += a.gramos;
+      acc.gramos += Number(a.gramos) || 0;
       acc.energia_kcal += calcular(a, "energia_kcal");
       acc.humedad_pct += calcular(a, "humedad_pct");
       acc.proteinas_g += calcular(a, "proteinas_g");
@@ -1077,59 +1076,60 @@ watch(
                     @blur="normalizarGramos(a)"
                   />
                 </td>
+
                 <td class="text-right font-mono">
-                  {{ calcular(a, "energia_kcal").toFixed(2) }}
+                  {{ Number(calcular(a, "energia_kcal") || 0).toFixed(2) }}
                 </td>
                 <td class="text-right font-mono">
-                  {{ calcular(a, "humedad_pct").toFixed(2) }}
+                  {{ Number(calcular(a, "humedad_pct") || 0).toFixed(2) }}
                 </td>
                 <td class="text-right font-mono">
-                  {{ calcular(a, "proteinas_g").toFixed(2) }}
+                  {{ Number(calcular(a, "proteinas_g") || 0).toFixed(2) }}
                 </td>
                 <td class="text-right font-mono">
-                  {{ calcular(a, "grasas_g").toFixed(2) }}
+                  {{ Number(calcular(a, "grasas_g") || 0).toFixed(2) }}
                 </td>
                 <td class="text-right font-mono">
-                  {{ calcular(a, "carbohidratos_g").toFixed(2) }}
+                  {{ Number(calcular(a, "carbohidratos_g") || 0).toFixed(2) }}
                 </td>
                 <td class="text-right font-mono">
-                  {{ calcular(a, "fibra_mg").toFixed(2) }}
+                  {{ Number(calcular(a, "fibra_mg") || 0).toFixed(2) }}
                 </td>
                 <td class="text-right font-mono">
-                  {{ calcular(a, "ceniza_g").toFixed(2) }}
+                  {{ Number(calcular(a, "ceniza_g") || 0).toFixed(2) }}
                 </td>
                 <td class="text-right font-mono">
-                  {{ calcular(a, "calcio_mg").toFixed(2) }}
+                  {{ Number(calcular(a, "calcio_mg") || 0).toFixed(2) }}
                 </td>
                 <td class="text-right font-mono">
-                  {{ calcular(a, "fosforo_mg").toFixed(2) }}
+                  {{ Number(calcular(a, "fosforo_mg") || 0).toFixed(2) }}
                 </td>
                 <td class="text-right font-mono">
-                  {{ calcular(a, "hierro_mg").toFixed(2) }}
+                  {{ Number(calcular(a, "hierro_mg") || 0).toFixed(2) }}
                 </td>
                 <td class="text-right font-mono">
-                  {{ calcular(a, "sodio_mg").toFixed(2) }}
+                  {{ Number(calcular(a, "sodio_mg") || 0).toFixed(2) }}
                 </td>
                 <td class="text-right font-mono">
-                  {{ calcular(a, "potasio_mg").toFixed(2) }}
+                  {{ Number(calcular(a, "potasio_mg") || 0).toFixed(2) }}
                 </td>
                 <td class="text-right font-mono">
-                  {{ calcular(a, "zinc_mg").toFixed(2) }}
+                  {{ Number(calcular(a, "zinc_mg") || 0).toFixed(2) }}
                 </td>
                 <td class="text-right font-mono">
-                  {{ calcular(a, "vitamina_a_mcg").toFixed(2) }}
+                  {{ Number(calcular(a, "vitamina_a_mcg") || 0).toFixed(2) }}
                 </td>
                 <td class="text-right font-mono">
-                  {{ calcular(a, "vitamina_b1_mg").toFixed(2) }}
+                  {{ Number(calcular(a, "vitamina_b1_mg") || 0).toFixed(2) }}
                 </td>
                 <td class="text-right font-mono">
-                  {{ calcular(a, "vitamina_b2_mg").toFixed(2) }}
+                  {{ Number(calcular(a, "vitamina_b2_mg") || 0).toFixed(2) }}
                 </td>
                 <td class="text-right font-mono">
-                  {{ calcular(a, "niacina_mg").toFixed(2) }}
+                  {{ Number(calcular(a, "niacina_mg") || 0).toFixed(2) }}
                 </td>
                 <td class="text-right font-mono">
-                  {{ calcular(a, "vitamina_c_mg").toFixed(2) }}
+                  {{ Number(calcular(a, "vitamina_c_mg") || 0).toFixed(2) }}
                 </td>
                 <td class="text-center">
                   <button
@@ -1147,7 +1147,7 @@ watch(
                   TOTAL {{ etapa.nombre }}
                 </td>
                 <td class="text-right font-mono">
-                  {{ subtotalEtapa(etapa).gramos.toFixed(2) }}
+                  {{ Number(subtotalEtapa(etapa).gramos || 0).toFixed(2) }}
                 </td>
 
                 <td class="text-right font-mono">
@@ -1254,7 +1254,7 @@ watch(
                 :key="n.key"
                 class="text-right font-mono"
               >
-                {{ (totalDia[n.key] ?? 0).toFixed(2) }}
+                {{ Number(totalDia[n.key] || 0).toFixed(2) }}
               </td>
             </tr>
 
